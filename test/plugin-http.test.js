@@ -85,6 +85,7 @@ test('apply() 注册设置命名空间、自动页策略与 HTTP 路由', () => 
     '/dsh-dingtalk-self/api/confirm',
     '/dsh-dingtalk-self/api/diagnose',
     '/dsh-dingtalk-self/api/contacts/search',
+    '/dsh-dingtalk-self/api/contacts/detail',
     '/dsh-dingtalk-self/api/cycle',
     '/dsh-dingtalk-self/api/models',
     '/dsh-dingtalk-self/api/test-reply',

@@ -226,6 +226,16 @@ window.__ModuleLoader__.load({
       overviewAlertDrafts: '有 {n} 条待确认草稿',
       overviewAlertErrors: '最近一轮有 {n} 个错误',
       overviewAlertGo: '去处理',
+      searchResultCount: '{n} 个结果，选错人会把回复发错对象',
+      detailToggle: '显示详情',
+      detailToggleOn: '收起详情',
+      detailLoading: '正在查工号 / 部门…',
+      detailFailed: '详情查询失败',
+      detailJob: '工号',
+      detailDept: '部门',
+      detailEmail: '邮箱',
+      detailNone: '—',
+      pickerUserId: 'userId',
       statsReset: '重置统计',
       statsResetTitle: '统计是从装好那天起累计的，只增不减；清零后显示的就是当前状态。',
       statsResetConfirm: '把统计计数全部归零？审计记录会保留。',
@@ -499,6 +509,16 @@ window.__ModuleLoader__.load({
       overviewAlertDrafts: '{n} draft(s) waiting for confirmation',
       overviewAlertErrors: '{n} error(s) in the last cycle',
       overviewAlertGo: 'Review',
+      searchResultCount: '{n} results — picking the wrong one sends replies to the wrong person',
+      detailToggle: 'Show details',
+      detailToggleOn: 'Hide details',
+      detailLoading: 'Loading job no. / department…',
+      detailFailed: 'Could not load details',
+      detailJob: 'Job no.',
+      detailDept: 'Department',
+      detailEmail: 'Email',
+      detailNone: '—',
+      pickerUserId: 'userId',
       statsReset: 'Reset counters',
       statsResetTitle: 'Counters accumulate since install and never decrease; resetting shows the current state instead.',
       statsResetConfirm: 'Reset all counters to zero? Audit records are kept.',
@@ -1193,6 +1213,12 @@ window.__ModuleLoader__.load({
 .dws-tab-stack { display: flex; flex-direction: column; gap: 16px; }
 .dws-overview-alert { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dws-composer-probe { height: 0; min-height: 0; overflow: hidden; pointer-events: none; }
+.dws-picker-list { display: flex; flex-direction: column; }
+.dws-picker-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.dws-picker-item { align-items: flex-start; flex-direction: column; gap: 2px; }
+.dws-picker-item-main { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.dws-candidate-detail { display: block; padding-left: 0; }
+.dws-candidate-detail-text { font-size: 12px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .dws-entry-list { display: flex; flex-direction: column; gap: 12px; }
 .dws-entry-row { display: flex; flex-direction: column; gap: 2px; }
 .dws-entry-hint { margin: 0; padding-left: 22px; }
@@ -1283,7 +1309,24 @@ window.__ModuleLoader__.load({
 .dws-picker { position: relative; min-width: 0; }
 .dws-picker-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .dws-picker-row .dws-input { flex: 1 1 auto; min-width: 0; }
-.dws-picker-menu { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 8; max-height: 240px; overflow-y: auto; background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+.dws-picker-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 8;
+  max-height: 320px;
+  overflow-y: auto;
+  /* bg-overlay 是宿主给弹层/浮层用的不透明背景；用 layer-1 会半透明，下面的文字会透上来 */
+  background: var(--dsw-alias-bg-overlay);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .dws-picker-note { padding: 6px 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .dws-picker-error { padding: 6px 8px; font-size: 12px; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
 .dws-picker-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 6px 8px; cursor: pointer; color: var(--dsw-alias-label-primary); font: inherit; }
@@ -2254,7 +2297,7 @@ window.__ModuleLoader__.load({
       /* ---------------------------- 通讯录搜索 ---------------------------- */
 
       function defaultSearchState() {
-        return { query: '', phase: 'idle', candidates: [], error: '', highlight: 0 };
+        return { query: '', phase: 'idle', candidates: [], error: '', highlight: 0, detail: false, detailPhase: 'idle', detailMap: null, detailError: '' };
       }
 
       function searchStateAt(groupKey) {
@@ -2315,7 +2358,7 @@ window.__ModuleLoader__.load({
                 return candidate && typeof candidate === 'object';
               })
             : [];
-          setSearchState(groupKey, { phase: 'done', candidates: candidates, error: '', highlight: 0 });
+          setSearchState(groupKey, { phase: 'done', candidates: candidates, error: '', highlight: 0, detail: false, detailPhase: 'idle', detailMap: null, detailError: '' });
         } catch (error) {
           if (searchGeneration.current !== generation || (searchSeq.current[key] || 0) !== sequence) return;
           setSearchState(groupKey, { phase: 'error', candidates: [], error: messageOf(error), highlight: 0 });
@@ -2363,6 +2406,65 @@ window.__ModuleLoader__.load({
         if (event.key === 'Escape') {
           closeGroupPicker(groupKey);
         }
+      }
+
+      /** 展开/收起详情：第一次展开时批量拉工号、部门、邮箱。 */
+      async function toggleDetail(groupKey) {
+        const state = searchStateAt(groupKey);
+        if (state.detail === true) {
+          setSearchState(groupKey, { detail: false });
+          return;
+        }
+        setSearchState(groupKey, { detail: true });
+        if (state.detailMap) return;
+        const ids = (Array.isArray(state.candidates) ? state.candidates : [])
+          .map(function (c) { return textOf(c.userId).trim(); })
+          .filter(Boolean);
+        if (ids.length === 0) {
+          setSearchState(groupKey, { detailPhase: 'done', detailMap: {} });
+          return;
+        }
+        setSearchState(groupKey, { detailPhase: 'loading', detailError: '' });
+        try {
+          const payload = await postJson('contacts/detail', { userIds: ids });
+          const map = {};
+          (Array.isArray(payload.users) ? payload.users : []).forEach(function (user) {
+            if (user && user.userId) map[String(user.userId)] = user;
+          });
+          setSearchState(groupKey, { detailPhase: 'done', detailMap: map, detailError: '' });
+        } catch (error) {
+          setSearchState(groupKey, { detailPhase: 'error', detailError: messageOf(error), detailMap: null });
+        }
+      }
+
+      /** 详情行的内容：工号 / 部门 / 邮箱。 */
+      function renderCandidateDetail(candidate, state) {
+        if (state.detailPhase === 'loading') return h('span', { className: 'dws-hint' }, t('detailLoading'));
+        if (state.detailPhase === 'error') return h('span', { className: 'dws-warn-text' }, t('detailFailed') + '：' + textOf(state.detailError));
+        const map = state.detailMap || {};
+        const user = map[textOf(candidate.userId)] || null;
+        if (!user) return h('span', { className: 'dws-hint' }, t('detailNone'));
+        const job = textOf(user.jobNumber).trim();
+        const email = textOf(user.email).trim();
+        // 部门路径可能很长，只显示最后 3 级；全路径放 title 里悬停可见
+        const paths = Array.isArray(user.deptPaths) && user.deptPaths.length ? user.deptPaths : Array.isArray(user.deptNames) ? user.deptNames : [];
+        const fullDept = paths.filter(Boolean).join(' / ');
+        const shortDept = paths
+          .filter(Boolean)
+          .map(function (path) {
+            const segs = String(path).split(/[-/]/).filter(Boolean);
+            return segs.slice(-3).join('-');
+          })
+          .join(' / ');
+        const parts = [];
+        if (job) parts.push(t('detailJob') + ' ' + job);
+        if (shortDept) parts.push(t('detailDept') + ' ' + shortDept);
+        if (email) parts.push(t('detailEmail') + ' ' + email);
+        return h(
+          'span',
+          { className: 'dws-candidate-detail-text', title: fullDept || undefined },
+          parts.length ? parts.join(' · ') : t('detailNone')
+        );
       }
 
       /** 选中候选 → 追加到「当前打开选择器的那一组」，不会串组。 */
@@ -3002,7 +3104,8 @@ window.__ModuleLoader__.load({
         const name = textOf(item.name);
         const openId = textOf(item.openDingTalkId);
         const userId = textOf(item.userId);
-        const idText = openId || (userId ? 'userId: ' + userId : t('notAvailable'));
+        // 优先显示 userId（= 工号，人能认），openDingTalkId 只在没有 userId 时兜底
+        const idText = userId ? t('pickerUserId') + ' ' + userId : openId || t('notAvailable');
         return h(
           'div',
           { key: 'member-' + String(memberIndex), className: 'dws-member' },
@@ -3043,28 +3146,57 @@ window.__ModuleLoader__.load({
                   ? h('div', { className: 'dws-picker-error', role: 'alert' }, textOf(state.error) || t('unknownError'))
                   : candidates.length === 0
                     ? h('div', { className: 'dws-picker-note' }, t('searchEmpty'))
-                    : candidates.map(function (candidate, candidateIndex) {
-                        const active = candidateIndex === highlight;
-                        const idText = textOf(candidate.openDingTalkId) || (candidate.userId ? 'userId: ' + textOf(candidate.userId) : '');
-                        return h(
-                          'button',
-                          {
-                            key: 'candidate-' + String(candidateIndex),
-                            type: 'button',
-                            role: 'option',
-                            'aria-selected': active ? 'true' : 'false',
-                            className: active ? 'dws-picker-item dws-picker-item-active' : 'dws-picker-item',
-                            onMouseEnter: function () {
-                              setSearchState(groupKey, { highlight: candidateIndex });
+                    : h(
+                        'div',
+                        { className: 'dws-picker-list' },
+                        h(
+                          'div',
+                          { className: 'dws-picker-list-head' },
+                          h('span', { className: 'dws-hint' }, t('searchResultCount', { n: candidates.length })),
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'dws-btn dws-btn-small',
+                              disabled: state.detailPhase === 'loading',
+                              onClick: function () {
+                                toggleDetail(groupKey);
+                              },
                             },
-                            onClick: function () {
-                              selectCandidate(groupKey, candidate);
+                            state.detail ? t('detailToggleOn') : t('detailToggle')
+                          )
+                        ),
+                        candidates.map(function (candidate, candidateIndex) {
+                          const active = candidateIndex === highlight;
+                          // 默认行：姓名 + userId（不带 openDingTalkId，那串没有辨识度）
+                          const userId = textOf(candidate.userId).trim();
+                          return h(
+                            'button',
+                            {
+                              key: 'candidate-' + String(candidateIndex),
+                              type: 'button',
+                              role: 'option',
+                              'aria-selected': active ? 'true' : 'false',
+                              className: active ? 'dws-picker-item dws-picker-item-active' : 'dws-picker-item',
+                              onMouseEnter: function () {
+                                setSearchState(groupKey, { highlight: candidateIndex });
+                              },
+                              onClick: function () {
+                                selectCandidate(groupKey, candidate);
+                              },
                             },
-                          },
-                          h('span', { className: 'dws-picker-item-name' }, textOf(candidate.name) || t('notAvailable')),
-                          idText ? h('span', { className: 'dws-picker-item-id dws-mono' }, idText) : null
-                        );
-                      })
+                            h(
+                              'span',
+                              { className: 'dws-picker-item-main' },
+                              h('span', { className: 'dws-picker-item-name' }, textOf(candidate.name) || t('notAvailable')),
+                              userId ? h('span', { className: 'dws-picker-item-id dws-mono' }, t('pickerUserId') + ' ' + userId) : null
+                            ),
+                            state.detail
+                              ? h('span', { className: 'dws-candidate-detail' }, renderCandidateDetail(candidate, state))
+                              : null
+                          );
+                        })
+                      )
             )
           : null;
         return h(

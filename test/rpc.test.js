@@ -437,3 +437,58 @@ test('stats/reset 在路由表里（宿主会为它注册 exact 路由）', asyn
   const { API_ROUTE_PATHS } = await import('../lib/rpc.js');
   assert.ok(API_ROUTE_PATHS.some((p) => p.endsWith('/stats/reset')));
 });
+
+// ---------- 联系人详情（区分重名） ----------
+
+test('POST contacts/detail 按 userId 回填，dws 乱序也能对上', async () => {
+  const h = harness({
+    dws: {
+      async authStatus() { return { ok: true, authenticated: true }; },
+      async whoAmI() { return { ok: true, user: { userId: 'u_me', nick: '本人' } }; },
+      async resolveContact() { return { ok: true, candidates: [] }; },
+      async userDetails(ids) {
+        assert.deepEqual(ids, ['nbs09', '4262141826244705']);
+        // 故意反序返回，模拟 dws 的真实行为
+        return {
+          ok: true,
+          users: [
+            { userId: '4262141826244705', jobNumber: 'f590019', name: '李文强', deptNames: ['销售部'], deptPaths: ['总部-赣州分公司-销售部'], email: 'liwenqiang_gz@smec-cn.com', title: '', isAdmin: false },
+            { userId: 'nbs09', jobNumber: 'nbs09', name: '李文强', deptNames: ['驻厂成员'], deptPaths: ['技术中心-律信开发组-驻厂成员'], email: 'nbs09@smec-cn.com', title: '', isAdmin: true }
+          ]
+        };
+      }
+    }
+  });
+
+  const r = await h.call('POST', 'contacts/detail', { userIds: ['nbs09', '4262141826244705'] });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.ok, true);
+  assert.equal(r.json.users.length, 2);
+  assert.equal(r.json.users[0].userId, 'nbs09', '按请求顺序回填');
+  assert.equal(r.json.users[0].jobNumber, 'nbs09');
+  assert.equal(r.json.users[0].deptNames[0], '驻厂成员');
+  assert.equal(r.json.users[1].userId, '4262141826244705');
+  assert.equal(r.json.users[1].deptNames[0], '销售部');
+});
+
+test('POST contacts/detail 缺少 userIds 时 400', async () => {
+  const h = harness();
+  const r = await h.call('POST', 'contacts/detail', { userIds: [] });
+  assert.equal(r.status, 400);
+  assert.match(r.json.error, /缺少 userIds/);
+});
+
+test('POST contacts/detail 查不到的人给 missing 占位，不整体失败', async () => {
+  const h = harness({
+    dws: {
+      async authStatus() { return { ok: true, authenticated: true }; },
+      async whoAmI() { return { ok: true, user: { userId: 'u_me', nick: '本人' } }; },
+      async resolveContact() { return { ok: true, candidates: [] }; },
+      async userDetails() { return { ok: true, users: [] }; }
+    }
+  });
+  const r = await h.call('POST', 'contacts/detail', { userIds: ['nobody'] });
+  assert.equal(r.json.ok, true);
+  assert.equal(r.json.users.length, 1);
+  assert.equal(r.json.users[0].missing, true);
+});
